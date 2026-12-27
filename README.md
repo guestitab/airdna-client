@@ -24,7 +24,7 @@ location = { latitude: 38.7223, longitude: -9.1393 }
 
 ## Compare monthly market performance
 
-`search_markets` requests up to five matches. Each result includes `:id`, `:name`, `:type` and `:listing_count`. Pick a market rather than assuming the first match is one.
+`search_markets` requests up to five matches. Each result includes `:id`, `:name`, `:type` and `:listing_count`. Results can include submarkets, so select a `market` by type rather than taking the first row.
 
 ```ruby
 begin
@@ -50,7 +50,7 @@ end
 
 `market_metric` requests 12 months of `:occupancy`, `:nightly` (average daily rate), or `:revenue` (average revenue). Omit `num_bedrooms` for all bedroom counts. Pass `currency: 'USD'` to override the default for monetary metrics, estimates, or listings.
 
-Months are integers from 1 to 12 without a year. Missing values and percentiles are `nil`, not zero. Market occupancy and its percentiles are fractions: `0.75` means 75% occupied.
+The client returns the rows AirDNA supplies, without filling gaps. `:month` is an integer from 1 to 12 **without a year**. `:percentiles` is keyed by the requested numbers, not their array positions. For example, `row[:percentiles][0.75]` is the 75th percentile, not necessarily 75% occupancy. A missing measurement is `nil`; zero is a real value.
 
 ## Estimate revenue and inspect comparable listings
 
@@ -73,15 +73,23 @@ unless ids.empty?
 end
 ```
 
-When AirDNA omits comparables, `:comps` is empty. Listing occupancy is a fraction; the client leaves Rentalizer occupancy unchanged.
+When AirDNA omits comparables, `:comps` is empty. Check `:failures` even when `listings` returns normally. For AirDNA error `API-E-019`, the client returns the available listings and failed IDs if both arrays are present, even on HTTP 404.
 
-Check `:failures` even when `listings` returns normally. For AirDNA error `API-E-019`, the client returns the available listings and failed IDs if both arrays are present, even on HTTP 404.
+Check the source before comparing occupancy values:
+
+| Source | Occupancy units |
+|---|---|
+| `market_metric(metric: :occupancy, …)` values and percentiles | Fraction (`0.75` means 75% occupied) |
+| `listings` → `:metrics` → `:occupancy` | Fraction |
+| `estimate` → `:revenue` → `:occupancy`, including each comparable's revenue | As supplied by Rentalizer, without conversion |
 
 ## Errors and retries
 
 Other HTTP failures and AirDNA error responses (even on HTTP 200) raise `Airdna::ApiError`. In addition to the fields shown above, `response` holds the Faraday response and `raw_body` holds its body, parsed for JSON responses.
 
-The client retries connection failures and timeouts up to three times, then propagates the transport exception. It does not retry HTTP status codes, including 429.
+The client retries connection failures and timeouts up to three times, then propagates the transport exception. It does not retry HTTP status codes, including 429. The connection and request timeouts default to 5 and 10 seconds per attempt, respectively.
+
+For a shared request budget, pass a block to `Airdna::Client.new` and register Faraday middleware on the yielded connection. It runs **on each attempt**, including retries. The [client spec](spec/airdna/client_spec.rb) shows how to count them without making live requests.
 
 ## Testing
 
