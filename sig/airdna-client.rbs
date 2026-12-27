@@ -1,0 +1,37 @@
+module Airdna
+  VERSION: ::String
+
+  class ApiError < ::StandardError
+    attr_reader response: ::Faraday::Response
+    attr_reader raw_body: untyped
+    attr_reader status: ::Integer
+    attr_reader response_id: ::String?
+
+    def initialize: (::Faraday::Response response) -> void
+  end
+
+  class Client
+    API_URL: ::String
+    RETRY_OPTIONS: ::Hash[::Symbol, untyped]
+    MARKET_TYPES: ::Hash[::Symbol, ::String]
+    METRICS: ::Hash[::Symbol, ::Hash[::Symbol, untyped]]
+    LISTINGS_NOT_FOUND: ::String
+
+    type market = { id: ::String, name: ::String?, type: ::String?, listing_count: ::Integer? }
+    type metric_row = { month: ::Integer, value: ::Float?, percentiles: ::Hash[::Float, ::Float?] }
+    type listing_result = { listings: ::Array[::Hash[::Symbol, untyped]], failures: ::Array[::String] }
+    type estimate_result = {
+      home: { num_bathrooms: ::Integer | ::Float, num_guests: ::Integer },
+      currency: ::String,
+      revenue: ::Hash[::Symbol, ::Float | ::Integer],
+      monthly_revenue: ::Array[{ month: ::Integer, revenue: ::Float | ::Integer }],
+      comps: ::Array[::Hash[::Symbol, untyped]]
+    }
+
+    def initialize: (api_key: ::String, default_currency: ::String) ?{ (::Faraday::Connection) -> void } -> void
+    def search_markets: (latitude: ::Float, longitude: ::Float) -> ::Array[market]
+    def market_metric: (market_id: ::String, metric: ::Symbol, ?num_bedrooms: ::Integer?, ?currency: ::String, ?percentiles: ::Array[::Float]) -> ::Array[metric_row]
+    def estimate: (latitude: ::Float, longitude: ::Float, ?num_bedrooms: ::Integer?, ?num_bathrooms: ::Integer | ::Float | nil, ?num_guests: ::Integer?, ?currency: ::String?) -> estimate_result
+    def listings: (listing_ids: ::Array[::String], ?currency: ::String) -> listing_result
+  end
+end
